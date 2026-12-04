@@ -7,8 +7,8 @@
 | | |
 | --- | --- |
 | **Auteure** | Aïnata Zida, ingénieure bio-informaticienne |
-| **Version** | v1, novembre 2026 |
-| **Statut** | Conception et préparation des données terminées ; implémentation Nextflow en cours |
+| **Version** | v1.1, décembre 2026 (début de la phase 4) |
+| **Statut** | Conception et préparation des données terminées ; implémentation Nextflow en cours (première étape fonctionnelle) |
 | **Nature du projet** | Projet personnel, sur données publiques |
 
 ---
@@ -23,7 +23,7 @@ Ce rapport couvre les trois premières phases du projet :
 - **Sélection et curation des données** : un jeu public de 18 isolats séquencés en Nanopore R10.4.1 a été retenu. L'audit de ses métadonnées a révélé des incohérences dans 7 des antibiotiques documentés. **4 antibiotiques fiables** ont été conservés.
 - **Conception du pipeline** : 7 étapes, des règles de contrôle qualité chiffrées et sourcées, et un choix d'outils justifié par des benchmarks publiés et par les contraintes matérielles.
 
-Aucun résultat d'analyse n'est encore présenté : l'implémentation en Nextflow constitue la prochaine étape.
+La phase 4 a commencé : la première étape du pipeline Nextflow (mesure de la profondeur et contrôle qualité) fonctionne sur un isolat test, SA62 (section 7). Aucun résultat d'analyse des résistances n'est encore présenté.
 
 ---
 
@@ -40,7 +40,7 @@ La question centrale est donc : **dans quelle mesure le génome permet-il de pr�
 | 1. Cadrage scientifique | Objectif, revue de la littérature, critères de données | Fiche projet | Terminée |
 | 2. Données | Sélection, audit et curation d'un jeu public | Jeu de données justifié | Terminée |
 | 3. Stratégie | Schéma d'analyse, règles de QC, choix des outils | Pipeline défendable | Terminée |
-| 4. Implémentation | Nextflow DSL2, conteneurs, tests sur un isolat | Pipeline minimal fonctionnel | En cours |
+| 4. Implémentation | Nextflow DSL2, conteneurs, tests sur un isolat | Pipeline minimal fonctionnel | En cours : étape 1 testée sur SA62 |
 | 5. Analyse | Concordance génotype / phénotype, discordances | Interprétation critique | En attente |
 | 6. Reproductibilité | Tests, documentation, publication | Dépôt GitHub reproductible | En attente |
 
@@ -200,11 +200,54 @@ Au-dessus de 20x, l'hétérogénéité de profondeur est acceptée et documenté
 - **Métadonnées partiellement incohérentes** : les antibiotiques exclus pourront faire l'objet d'une analyse complémentaire si les auteurs confirment l'origine de l'erreur.
 - **Ressources limitées** (16 Go de RAM, 15 Go de stockage) : traitement par lots, consommation à mesurer sur un isolat test.
 
-## 7. Prochaines étapes
+## 7. Implémentation Nextflow (phase 4, en cours)
 
-1. Mise en place de l'environnement (GitHub Codespaces, Nextflow, Docker).
-2. Téléchargement d'un seul isolat test (SA62, souche de référence Newman).
-3. Construction du pipeline **module par module**, chaque module validé avant l'ajout du suivant ; mesure de la taille des conteneurs et de la mémoire consommée.
+### 7.1 Ce qui fonctionne
+
+La première étape du schéma (section 5.1) est implémentée en Nextflow DSL2 : mesurer la profondeur de séquençage de chaque isolat et appliquer la règle de contrôle qualité de la section 5.2 (exclusion sous 20x).
+
+| Process | Rôle | Outil |
+| --- | --- | --- |
+| `SEQKIT_STATS` | Statistiques des lectures, dont le nombre de bases séquencées | SeqKit 2.8.2, conteneur biocontainers |
+| `DEPTH_QC` | Profondeur = bases séquencées / 2,8 Mb, puis statut « conforme » ou « exclu » | `awk` |
+
+La taille de génome (2,8 Mb, NCBI) et le seuil de profondeur (20x, FAQ de Flye) sont des paramètres de `nextflow.config`, modifiables en ligne de commande (par exemple `--min_depth 30`). Chaque exécution produit un rapport et un fichier `trace` des ressources consommées (`results/pipeline_info/`).
+
+### 7.2 Premier résultat : SA62 (SRR32250919)
+
+| Isolat | Bases séquencées | Profondeur | Statut |
+| --- | --- | --- | --- |
+| SA62 | 109 361 506 | 39,1x | conforme |
+
+La valeur correspond à l'estimation faite à la main lors de la curation des données (section 4.3 : environ 39x), ce qui valide le calcul.
+
+### 7.3 Écarts par rapport à la stratégie prévue
+
+- Pour ce test, les lectures ont été téléchargées manuellement depuis ENA. nf-core/fetchngs reste prévu pour les 18 isolats.
+- Le test a tourné sur un Codespace de 2 cœurs et 8 Go, suffisant pour cette étape. La configuration de 4 cœurs et 16 Go est réservée à l'assemblage.
+
+### 7.4 Lancer le pipeline
+
+Prérequis : Nextflow et Docker.
+
+```bash
+mkdir -p data
+wget -O data/SRR32250919.fastq.gz "ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR322/019/SRR32250919/SRR32250919_1.fastq.gz"
+nextflow run main.nf
+cat results/profondeur.tsv
+```
+
+| Fichier | Contenu |
+| --- | --- |
+| `main.nf` | Pipeline Nextflow (DSL2) |
+| `nextflow.config` | Paramètres, Docker, rapports d'exécution |
+| `assets/samplesheet.csv` | Feuille d'échantillons : isolat et chemin du FASTQ |
+
+## 8. Prochaines étapes
+
+1. **Fait** : mise en place de l'environnement (GitHub Codespaces, Nextflow, Docker).
+2. **Fait** : téléchargement d'un seul isolat test (SA62, souche de référence Newman).
+3. **En cours** : construction du pipeline **module par module**, chaque module validé avant l'ajout du suivant ; mesure de la taille des conteneurs et de la mémoire consommée.
 4. Passage à l'échelle des 18 isolats, par lots.
 5. Analyse de concordance et interprétation des discordances.
 6. Tests automatisés, documentation utilisateur et publication du dépôt.
