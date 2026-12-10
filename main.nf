@@ -5,7 +5,7 @@
 // Étape 1 : statistiques des lectures (nombre de bases séquencées) avec SeqKit
 process SEQKIT_STATS {
     tag "$sample"                                   // affiche le nom de l'isolat dans le suivi
-    container 'quay.io/biocontainers/seqkit:2.8.2--h9ee0642_0'   // vérifier ce tag sur quay.io
+    container 'quay.io/biocontainers/seqkit:2.8.2--h9ee0642_0'  
     publishDir "${params.outdir}/seqkit", mode: 'copy'
 
     input:
