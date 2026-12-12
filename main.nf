@@ -12,11 +12,11 @@ process SEQKIT_STATS {
     tuple val(sample), path(reads)
 
     output:
-    tuple val(sample), path("${sample}.stats.tsv")
-
+    tuple val(sample), path("${sample}.stats_all.tsv"), path("${sample}.stats_Q10.tsv")
     script:
     """
-    seqkit stats --tabular --all ${reads} > ${sample}.stats.tsv
+    seqkit stats --tabular --all ${reads} > ${sample}.stats_all.tsv
+    seqkit seq -Q ${params.min_qual} ${reads} | seqkit stats --tabular --all > ${sample}.stats_Q10.tsv
     """
 }
 
@@ -26,7 +26,7 @@ process DEPTH_QC {
     publishDir "${params.outdir}/qc", mode: 'copy'
 
     input:
-    tuple val(sample), path(stats)
+    tuple val(sample), path(stats_all), path(stats_Q10)
 
     output:
     path("${sample}.depth.tsv")
@@ -34,10 +34,15 @@ process DEPTH_QC {
     script:
     """
     awk -v s=${sample} -v g=${params.genome_size} -v m=${params.min_depth} -F'\\t' '
-      NR==1 { for (i=1; i<=NF; i++) if (\$i == "sum_len") c = i; next }
-      { d = \$c / g; statut = (d >= m) ? "conforme" : "exclu";
-        printf "%s\\t%d\\t%.1f\\t%s\\n", s, \$c, d, statut }
-    ' ${stats} > ${sample}.depth.tsv
+      FNR==1                 { for (i=1; i<=NF; i++) if (\$i == "sum_len") c = i; next }
+      FILENAME ~ /stats_all/ { all = \$c }
+      FILENAME ~ /stats_Q10/ { q10 = \$c }
+      END {
+        d = all / g; dq = q10 / g
+        statut = (d >= m) ? "conforme" : "exclu"
+        printf "%s\\t%d\\t%.1f\\t%d\\t%.1f\\t%s\\n", s, all, d, q10, dq, statut
+      }
+    ' ${stats_all} ${stats_Q10} > ${sample}.depth.tsv
     """
 }
 
@@ -54,6 +59,6 @@ workflow {
     DEPTH_QC.out.collectFile(
         name: 'profondeur.tsv',
         storeDir: params.outdir,
-        seed: "isolat\tbases\tprofondeur_x\tstatut\n"
+        seed: "isolat\tbases\tprofondeur_x\tbases_Q10\tprofondeur_Q10_x\tstatut\n"
     )
 }
