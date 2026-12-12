@@ -46,6 +46,25 @@ process DEPTH_QC {
     """
 }
 
+process FLYE {
+    tag "$sample"
+    container 'quay.io/biocontainers/flye:2.9.7--py311h93bbee8_0'
+    publishDir "${params.outdir}/flye", mode: 'copy'
+    cpus 4
+    memory '14 GB'
+
+    input:
+    tuple val(sample), path(reads)
+
+    output:
+    tuple val(sample), path("${sample}_flye")
+
+    script:
+    """
+    flye ${params.flye_mode} ${reads} --out-dir ${sample}_flye --threads ${task.cpus}
+    """
+}
+
 workflow {
     // Lire la feuille d'échantillons : une ligne par isolat (nom, chemin du FASTQ)
     reads_ch = Channel.fromPath(params.samplesheet)
@@ -53,6 +72,7 @@ workflow {
         .map { row -> tuple(row.sample, file(row.fastq)) }
 
     SEQKIT_STATS(reads_ch)
+    FLYE(reads_ch)
     DEPTH_QC(SEQKIT_STATS.out)
 
     // Rassembler tous les isolats dans un seul tableau
