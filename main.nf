@@ -57,12 +57,55 @@ process FLYE {
     tuple val(sample), path(reads)
 
     output:
-    tuple val(sample), path("${sample}_flye")
+    tuple val(sample), path("${sample}_flye"), env('MAX_LEN')
 
     script:
     """
     flye ${params.flye_mode} ${reads} --out-dir ${sample}_flye --threads ${task.cpus} \\
          --genome-size ${params.genome_size} --asm-coverage ${params.asm_coverage}
+    MAX_LEN=\$(awk -F'\\t' 'NR>1 && \$2>m {m=\$2} END {print m}' ${sample}_flye/assembly_info.txt)
+    """
+}
+
+process PLASSEMBLER {
+    tag "$sample"
+    container 'staphb/plassembler:1.8.5'
+    publishDir "${params.outdir}/plassembler", mode: 'copy'
+    cpus 4
+    memory '14 GB'
+
+    input:
+    tuple val(sample), path(reads), path(flye_dir)
+
+    output:
+    tuple val(sample), path("${sample}_plassembler")
+
+    script:
+    """
+    plassembler long -l ${reads} --flye_directory ${flye_dir} \\
+        -d /plassembler_db -c ${params.chromosome_min} \\
+        -o ${sample}_plassembler -t ${task.cpus}
+    """
+}
+
+process MEDAKA {
+    tag "$sample"
+    container 'quay.io/biocontainers/medaka:2.3.0--py312h3050eb1_0'
+    publishDir "${params.outdir}/medaka", mode: 'copy'
+    cpus 4
+    memory '8 GB'
+
+    input:
+    tuple val(sample), path(reads), path(flye_dir)
+
+    output:
+    tuple val(sample), path("${sample}_medaka.fasta")
+
+    script:
+    """
+    medaka_consensus -i ${reads} -d ${flye_dir}/assembly.fasta -o medaka_out \\
+        -t ${task.cpus} -m ${params.medaka_model}
+    cp medaka_out/consensus.fasta ${sample}_medaka.fasta
     """
 }
 
@@ -74,6 +117,19 @@ workflow {
 
     SEQKIT_STATS(reads_ch)
     FLYE(reads_ch)
+    // QC : le plus grand contig doit atteindre la taille minimale du chromosome (NCBI)
+    flye_qc = FLYE.out.branch { sample, dir, max_len ->
+        complet:   max_len.toLong() >= params.chromosome_min
+        fragmente: true
+    }
+
+    flye_qc.fragmente.view { sample, dir, max_len ->
+        "${sample} : plus grand contig ${max_len} pb < ${params.chromosome_min} pb, chromosome fragmenté, Plassembler non lancé"
+    }
+
+    complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len -> tuple(sample, dir) })
+    PLASSEMBLER(complet_ch)
+    MEDAKA(complet_ch)
     DEPTH_QC(SEQKIT_STATS.out)
 
     // Rassembler tous les isolats dans un seul tableau
