@@ -61,7 +61,8 @@ process FLYE {
 
     script:
     """
-    flye ${params.flye_mode} ${reads} --out-dir ${sample}_flye --threads ${task.cpus}
+    flye ${params.flye_mode} ${reads} --out-dir ${sample}_flye --threads ${task.cpus} \\
+         --genome-size ${params.genome_size} --asm-coverage ${params.asm_coverage}
     """
 }
 
