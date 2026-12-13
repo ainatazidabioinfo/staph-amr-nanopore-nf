@@ -29,7 +29,7 @@ process DEPTH_QC {
     tuple val(sample), path(stats_all), path(stats_Q10)
 
     output:
-    path("${sample}.depth.tsv")
+    tuple val(sample), path("${sample}.depth.tsv"), env('STATUT')
 
     script:
     """
@@ -43,6 +43,7 @@ process DEPTH_QC {
         printf "%s\\t%d\\t%.1f\\t%d\\t%.1f\\t%s\\n", s, all, d, q10, dq, statut
       }
     ' ${stats_all} ${stats_Q10} > ${sample}.depth.tsv
+    STATUT=\$(cut -f6 ${sample}.depth.tsv)
     """
 }
 
@@ -115,27 +116,44 @@ workflow {
         .splitCsv(header: true)
         .map { row -> tuple(row.sample, file(row.fastq)) }
 
+    // 1. Profondeur et qualité des lectures
     SEQKIT_STATS(reads_ch)
-    FLYE(reads_ch)
+    DEPTH_QC(SEQKIT_STATS.out)
+
+    // Tableau des profondeurs : on ne garde que le fichier de chaque tuple
+    DEPTH_QC.out.map { sample, tsv, statut -> tsv }
+        .collectFile(
+            name: 'profondeur.tsv',
+            storeDir: params.outdir,
+            seed: "isolat\tbases\tprofondeur_x\tbases_Q10\tprofondeur_Q10_x\tstatut\n"
+        )
+
+    // QC : seuls les isolats conformes en profondeur sont assemblés (FAQ de Flye)
+    profondeur_qc = DEPTH_QC.out.branch { sample, tsv, statut ->
+        conforme: statut == 'conforme'
+        exclu:    true
+    }
+    profondeur_qc.exclu.view { sample, tsv, statut ->
+        "${sample} : profondeur < ${params.min_depth}x, exclu, non assemblé"
+    }
+
+    // 2. Assemblage des isolats conformes
+    assembler_ch = reads_ch
+        .join(profondeur_qc.conforme.map { sample, tsv, statut -> tuple(sample, statut) })
+        .map { sample, reads, statut -> tuple(sample, reads) }
+    FLYE(assembler_ch)
+
     // QC : le plus grand contig doit atteindre la taille minimale du chromosome (NCBI)
     flye_qc = FLYE.out.branch { sample, dir, max_len ->
         complet:   max_len.toLong() >= params.chromosome_min
         fragmente: true
     }
-
     flye_qc.fragmente.view { sample, dir, max_len ->
-        "${sample} : plus grand contig ${max_len} pb < ${params.chromosome_min} pb, chromosome fragmenté, Plassembler non lancé"
+        "${sample} : plus grand contig ${max_len} pb < ${params.chromosome_min} pb, chromosome fragmenté, mis à l'écart"
     }
 
+    // 3. Plasmides et polissage des isolats au chromosome complet
     complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len -> tuple(sample, dir) })
     PLASSEMBLER(complet_ch)
     MEDAKA(complet_ch)
-    DEPTH_QC(SEQKIT_STATS.out)
-
-    // Rassembler tous les isolats dans un seul tableau
-    DEPTH_QC.out.collectFile(
-        name: 'profondeur.tsv',
-        storeDir: params.outdir,
-        seed: "isolat\tbases\tprofondeur_x\tbases_Q10\tprofondeur_Q10_x\tstatut\n"
-    )
 }
