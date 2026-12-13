@@ -208,16 +208,16 @@ La règle du plus grand contig est appliquée **dès la sortie de Flye** : les i
 | Étape | Outil retenu | Justification | Alternatives écartées |
 | --- | --- | --- | --- |
 | Téléchargement | ENA (manuel), puis nf-core/fetchngs | Récupération par accession, vérification MD5, tableau d'échantillons | Modules écrits à la main |
-| Profondeur | SeqKit 2.8.2 | Statistiques de lectures légères, y compris après filtrage de qualité | — |
+| Profondeur | SeqKit 2.8.2 | Statistiques de lectures légères, y compris après filtrage de qualité | - |
 | Assemblage | **Flye 2.9.7** (`--nano-raw`, `--asm-coverage 100`) | Mode choisi d'après l'erreur mesurée des lectures (≈ 11 %, au-delà des 5 % de `--nano-hq`) ; au-delà de 100x, assemblage initial sur les lectures les plus longues (section 7.2) | **Hybracter** : image Docker de 6,5 Gio compressés, impossible à décompresser sur les 18 Go libres (mesuré). Ses étapes principales sont reproduites module par module. **Autocycler** : environ 146 h-CPU par isolat, soit environ 22 mois de quota de calcul pour 18 isolats |
 | Plasmides | **Plassembler 1.8.5** (mode `long`, sur l'assemblage Flye) | Récupère les petits plasmides que Flye manque, or pE194 (*ermC*) fait 3 728 pb ; c'est le composant de Hybracter qui assure la récupération des plasmides (96 % contre 56 % pour Flye seul, Nagy et al., 2026) | **Flye seul** : peine avec les plasmides < 10 kb |
 | Polissage | **Medaka 2.3.0**, modèle `r1041_e82_400bps_bacterial_methylation` | Modèle imposé, faute de modèle de basecalling connu ; retenu parce qu'il réduit de 36 % les différences avec le génome de référence (section 7.4) | Pas de polissage : plus d'erreurs, mesuré |
-| QC assemblage | CheckM2 | Complétude et contamination ; la longueur moyenne des gènes sert d'indicateur indirect des erreurs d'indel | — |
+| QC assemblage | CheckM2 | Complétude et contamination ; la longueur moyenne des gènes sert d'indicateur indirect des erreurs d'indel | - |
 | Espèce | FastANI | Question binaire, outil léger | **Kraken2** : base réduite de 8 Go, incompatible avec le stockage disponible |
-| Typage | mlst | Diversité génétique ; lancé après la vérification de l'espèce | — |
+| Typage | mlst | Diversité génétique ; lancé après la vérification de l'espèce | - |
 | Résistances | **ResFinder** | Meilleure exactitude équilibrée (0,80, moyenne sur 27 espèces ; Ring et al., 2026) ; prédiction de phénotype par antibiotique ; comparaison de séquences nucléotidiques, a priori moins sensible aux indels résiduels qu'une recherche protéique | **DeepARG** : pas de détection de mutations, spécificité de 0,52. **AMRFinderPlus** : performances inférieures dans ce benchmark |
-| Validation | dnadiff (MUMmer4 4.0.1) | Liste SNP, indels et régions manquantes par rapport au génome publié | — |
-| Comparaison | Script R | Tableaux 2 × 2 et visualisations | — |
+| Validation | dnadiff (MUMmer4 4.0.1) | Liste SNP, indels et régions manquantes par rapport au génome publié | - |
+| Comparaison | Script R | Tableaux 2 × 2 et visualisations | - |
 
 ### 5.4 Validation prévue
 
