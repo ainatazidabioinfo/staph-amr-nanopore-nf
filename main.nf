@@ -133,6 +133,31 @@ process CHECKM2 {
     """
 }
 
+process FASTANI {
+    tag "$sample"
+    container 'quay.io/biocontainers/fastani:1.34--hb66fcc3_7'
+    publishDir "${params.outdir}/fastani", mode: 'copy'
+    cpus 2
+    memory '4 GB'
+
+    input:
+    tuple val(sample), path(assembly)
+    path reference
+
+    output:
+    path("${sample}.fastani.tsv")
+
+    script:
+    """
+    fastANI -q ${assembly} -r ${reference} -o brut.tsv -t ${task.cpus}
+    awk -v s=${sample} -F'\\t' \\
+      'NR==1 { frac = \$4 / \$5 * 100
+               statut = (\$3 >= ${params.min_ani}) ? "S. aureus" : "espece a verifier"
+               printf "%s\\t%.2f\\t%.1f\\t%s\\n", s, \$3, frac, statut }
+       END   { if (NR==0) printf "%s\\tNA\\tNA\\tespece a verifier (aucun alignement)\\n", s }' brut.tsv > ${sample}.fastani.tsv
+    """
+}
+
 workflow {
     // Lire la feuille d'échantillons : une ligne par isolat (nom, chemin du FASTQ)
     reads_ch = Channel.fromPath(params.samplesheet)
@@ -186,5 +211,12 @@ workflow {
         name: 'checkm2.tsv',
         storeDir: params.outdir,
         seed: "isolat\tcompletude\tcontamination\tdensite_codante\tlongueur_moy_genes\tnb_genes\n"
+    )
+    FASTANI(MEDAKA.out, file(params.ref_genome))
+
+    FASTANI.out.collectFile(
+        name: 'especes.tsv',
+        storeDir: params.outdir,
+        seed: "isolat\tani\tfraction_alignee\tstatut\n"
     )
 }
