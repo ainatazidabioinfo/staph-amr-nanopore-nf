@@ -110,6 +110,29 @@ process MEDAKA {
     """
 }
 
+process CHECKM2 {
+    tag "$sample"
+    container 'quay.io/biocontainers/checkm2:1.1.0--pyhdfd78af_3'
+    publishDir "${params.outdir}/checkm2", mode: 'copy'
+    cpus 4
+    memory '8 GB'
+
+    input:
+    tuple val(sample), path(assembly)
+    path db
+
+    output:
+    path("${sample}.checkm2.tsv")
+
+    script:
+    """
+    checkm2 predict --input ${assembly} --output-directory ${sample}_checkm2 \\
+        --database_path ${db} --threads ${task.cpus}
+    tail -n +2 ${sample}_checkm2/quality_report.tsv | awk -v s=${sample} -F'\\t' \\
+        '{ printf "%s\\t%s\\t%s\\t%s\\t%.1f\\t%s\\n", s, \$2, \$3, \$6, \$8, \$11 }' > ${sample}.checkm2.tsv
+    """
+}
+
 workflow {
     // Lire la feuille d'échantillons : une ligne par isolat (nom, chemin du FASTQ)
     reads_ch = Channel.fromPath(params.samplesheet)
@@ -156,4 +179,12 @@ workflow {
     complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len -> tuple(sample, dir) })
     PLASSEMBLER(complet_ch)
     MEDAKA(complet_ch)
+    // 4. Contrôle qualité de l'assemblage poli (informatif : n'exclut aucun isolat)
+    CHECKM2(MEDAKA.out, file(params.checkm2_db))
+
+    CHECKM2.out.collectFile(
+        name: 'checkm2.tsv',
+        storeDir: params.outdir,
+        seed: "isolat\tcompletude\tcontamination\tdensite_codante\tlongueur_moy_genes\tnb_genes\n"
+    )
 }
