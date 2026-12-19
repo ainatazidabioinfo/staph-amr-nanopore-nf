@@ -158,6 +158,46 @@ process FASTANI {
     """
 }
 
+process BILAN {
+    publishDir "${params.outdir}", mode: 'copy'
+
+    input:
+    path profondeur
+    path assemblage
+    path checkm2
+    path especes
+
+    output:
+    path("bilan_qc.tsv")
+
+    script:
+    """
+    awk -F'\\t' '
+      FNR==1 { next }
+      FILENAME ~ /profondeur/ { prof[\$1]=\$3; profq[\$1]=\$5; sp[\$1]=\$6
+                                if (!(\$1 in vu)) { vu[\$1]=1; ordre[++n]=\$1 } }
+      FILENAME ~ /assemblage/ { ctg[\$1]=\$2; sc[\$1]=\$3 }
+      FILENAME ~ /checkm2/    { comp[\$1]=\$2; cont[\$1]=\$3; lg[\$1]=\$5 }
+      FILENAME ~ /especes/    { ani[\$1]=\$2; se[\$1]=\$4 }
+      END {
+        for (i=1; i<=n; i++) {
+          s = ordre[i]
+          statut = "conforme"
+          if (sp[s] != "conforme")       statut = "exclu : profondeur insuffisante"
+          else if (sc[s] != "complet")   statut = "mis a l ecart : chromosome fragmente"
+          else if (se[s] != "S. aureus") statut = "mis a l ecart : espece a verifier"
+          printf "%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n", s, prof[s], profq[s],
+                 (ctg[s]==""?"NA":ctg[s]), (sc[s]==""?"NA":sc[s]),
+                 (comp[s]==""?"NA":comp[s]), (cont[s]==""?"NA":cont[s]), (lg[s]==""?"NA":lg[s]),
+                 (ani[s]==""?"NA":ani[s]), statut
+        }
+      }
+    ' ${profondeur} ${assemblage} ${checkm2} ${especes} | sort > corps.tsv
+    printf "isolat\\tprofondeur_x\\tprofondeur_Q10_x\\tplus_grand_contig\\tstatut_chromosome\\tcompletude\\tcontamination\\tlongueur_moy_genes\\tani\\tstatut_final\\n" > bilan_qc.tsv
+    cat corps.tsv >> bilan_qc.tsv
+    """
+}
+
 workflow {
     // Lire la feuille d'échantillons : une ligne par isolat (nom, chemin du FASTQ)
     reads_ch = Channel.fromPath(params.samplesheet)
@@ -169,7 +209,7 @@ workflow {
     DEPTH_QC(SEQKIT_STATS.out)
 
     // Tableau des profondeurs : on ne garde que le fichier de chaque tuple
-    DEPTH_QC.out.map { sample, tsv, statut -> tsv }
+    profondeur_tsv = DEPTH_QC.out.map { sample, tsv, statut -> tsv }
         .collectFile(
             name: 'profondeur.tsv',
             storeDir: params.outdir,
@@ -192,31 +232,47 @@ workflow {
     FLYE(assembler_ch)
 
     // QC : le plus grand contig doit atteindre la taille minimale du chromosome (NCBI)
-    flye_qc = FLYE.out.branch { sample, dir, max_len ->
-        complet:   max_len.toLong() >= params.chromosome_min
+    // Statut du chromosome, calculé une fois et réutilisé
+    flye_statut = FLYE.out.map { sample, dir, max_len ->
+        tuple(sample, dir, max_len, max_len.toLong() >= params.chromosome_min ? "complet" : "fragmente")
+    }
+
+    assemblage_tsv = flye_statut.map { sample, dir, max_len, st -> "${sample}\t${max_len}\t${st}\n" }
+        .collectFile(
+            name: 'assemblage.tsv',
+            storeDir: params.outdir,
+            seed: "isolat\tplus_grand_contig\tstatut_chromosome\n"
+        )
+
+    flye_qc = flye_statut.branch { sample, dir, max_len, st ->
+        complet:   st == "complet"
         fragmente: true
     }
-    flye_qc.fragmente.view { sample, dir, max_len ->
+
+    flye_qc.fragmente.view { sample, dir, max_len, st ->
         "${sample} : plus grand contig ${max_len} pb < ${params.chromosome_min} pb, chromosome fragmenté, mis à l'écart"
     }
 
     // 3. Plasmides et polissage des isolats au chromosome complet
-    complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len -> tuple(sample, dir) })
+    complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len, st -> tuple(sample, dir) })
     PLASSEMBLER(complet_ch)
     MEDAKA(complet_ch)
     // 4. Contrôle qualité de l'assemblage poli (informatif : n'exclut aucun isolat)
     CHECKM2(MEDAKA.out, file(params.checkm2_db))
 
-    CHECKM2.out.collectFile(
+    checkm2_tsv = CHECKM2.out.collectFile(
         name: 'checkm2.tsv',
         storeDir: params.outdir,
         seed: "isolat\tcompletude\tcontamination\tdensite_codante\tlongueur_moy_genes\tnb_genes\n"
     )
     FASTANI(MEDAKA.out, file(params.ref_genome))
 
-    FASTANI.out.collectFile(
+    especes_tsv = FASTANI.out.collectFile(
         name: 'especes.tsv',
         storeDir: params.outdir,
         seed: "isolat\tani\tfraction_alignee\tstatut\n"
     )
+
+    // 5. Tableau de bilan : une ligne par isolat, avec sa raison
+    BILAN(profondeur_tsv, assemblage_tsv, checkm2_tsv, especes_tsv)
 }
