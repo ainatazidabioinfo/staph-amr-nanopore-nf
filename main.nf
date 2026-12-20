@@ -182,6 +182,34 @@ process MLST {
     """
 }
 
+process RESFINDER {
+    tag "$sample"
+    container 'staphb/resfinder:4.7.2'
+    publishDir "${params.outdir}/resfinder", mode: 'copy'
+    cpus 2
+    memory '4 GB'
+
+    input:
+    tuple val(sample), path(assembly)
+
+    output:
+    path("${sample}.resfinder.tsv")
+
+    script:
+    """
+    python3 -m resfinder -ifa ${assembly} -o ${sample}_resfinder \\
+        -s "${params.resfinder_species}" -acq -c \\
+        -l ${params.min_cov} -t ${params.min_id} \\
+        -db_res /resfinder_db -db_point /pointfinder_db
+    SP=\$(echo "${params.resfinder_species}" | tr ' ' '_')
+    awk -v s=${sample} -F'\\t' \\
+      '/^#/ { next }
+       NF < 3 { next }
+       { printf "%s\\t%s\\t%s\\t%s\\t%s\\n", s, \$1, \$2, \$3, \$5 }' \\
+      ${sample}_resfinder/pheno_table_\${SP}.txt > ${sample}.resfinder.tsv
+    """
+}
+
 process BILAN {
     publishDir "${params.outdir}", mode: 'copy'
 
@@ -324,6 +352,15 @@ workflow {
         seed: "isolat\tschema\tST\tprofil_allelique\n"
     )
     
+    // 4b. Détection des résistances
+    RESFINDER(aureus_ch)
+
+    resfinder_tsv = RESFINDER.out.collectFile(
+        name: 'resistances.tsv',
+        storeDir: params.outdir,
+        seed: "isolat\tantibiotique\tclasse\tphenotype_predit\tsupport_genetique\n"
+    )
+
     // 5. Tableau de bilan : une ligne par isolat, avec sa raison
     BILAN(profondeur_tsv, assemblage_tsv, checkm2_tsv, especes_tsv)
 }
