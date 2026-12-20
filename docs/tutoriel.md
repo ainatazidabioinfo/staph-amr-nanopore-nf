@@ -8,7 +8,7 @@ Le sujet : identifier les déterminants génétiques de la résistance aux antib
 
 **Comment le lire ?** Chaque étape suit le même schéma : la question à se poser, le raisonnement suivi, ce que j'en ai tiré, et les pièges à éviter. Le plus utile est d'essayer de répondre vous-même à chaque question, appliquée à votre propre sujet, avant de lire mon raisonnement.
 
-> **État d'avancement :** les phases 1 (cadrage scientifique), 2 (choix des données) et 3 (conception de la stratégie) sont terminées. La phase 4 (implémentation) est en cours : l'assemblage est fonctionnel et validé. Le tutoriel est complété au fil des phases.
+> **État d'avancement :** les phases 1 (cadrage scientifique), 2 (choix des données) et 3 (conception de la stratégie) sont terminées. La phase 4 (implémentation) est en cours : le pipeline tourne de bout en bout sur un isolat, de la lecture brute au phénotype prédit. Le tutoriel est complété au fil des phases.
 
 ---
 
@@ -50,6 +50,10 @@ Le sujet : identifier les déterminants génétiques de la résistance aux antib
   - [Étape 7. Mesurer dans le process, décider dans le workflow](#étape-7-mesurer-dans-le-process-décider-dans-le-workflow)
   - [Étape 8. Valider sur une souche de référence](#étape-8-valider-sur-une-souche-de-référence)
   - [Étape 9. Tester une règle dans les deux sens](#étape-9-tester-une-règle-dans-les-deux-sens)
+  - [Étape 10. Quand un critère de qualité ne mesure plus ce qu'on croit](#étape-10-quand-un-critère-de-qualité-ne-mesure-plus-ce-quon-croit)
+  - [Étape 11. Chercher un seuil sourcé sur sa propre espèce](#étape-11-chercher-un-seuil-sourcé-sur-sa-propre-espèce)
+  - [Étape 12. Reconnaître une cause déjà identifiée](#étape-12-reconnaître-une-cause-déjà-identifiée)
+  - [Étape 13. Se méfier d'un premier résultat parfait](#étape-13-se-méfier-dun-premier-résultat-parfait)
   - [Bilan de la phase 4](#bilan-de-la-phase-4)
 - [Glossaire](#glossaire)
 - [Références](#références)
@@ -724,7 +728,7 @@ Le point de départ est la liste des outils de Nagy et al. Ce qui convient à un
 
 La phase 4 transforme la stratégie en pipeline Nextflow DSL2, **un module à la fois** : chaque module est testé sur un isolat, puis validé, avant d'ajouter le suivant. Elle montre surtout que **les données réelles obligent à revoir des décisions prises sur le papier**, et qu'une décision ne se change que sur une mesure.
 
-> **État d'avancement :** mesure de la profondeur, assemblage (Flye), récupération des plasmides (Plassembler) et polissage (Medaka) fonctionnent et sont validés sur une souche de référence. Le contrôle qualité des assemblages (CheckM2, FastANI) est l'étape suivante.
+> **État d'avancement :** les neuf étapes du pipeline fonctionnent et s'enchaînent sur un isolat test, de la lecture brute au phénotype prédit par antibiotique. Le passage à l'échelle est engagé.
 
 ### Étape 1. Comprendre ce que fait Nextflow avant d'écrire du code
 
@@ -922,6 +926,99 @@ C'est d'ailleurs en dessinant le schéma d'ensemble du projet qu'est apparu un �
 
 **À retenir.** Une règle de filtrage se teste dans les deux sens : elle laisse passer ce qui doit passer, et elle bloque ce qui doit être bloqué. Si aucun vrai cas ne déclenche un chemin, on en provoque un.
 
+### Étape 10. Quand un critère de qualité ne mesure plus ce qu'on croit
+
+**La question à se poser :** mon assemblage est-il mauvais, ou mon critère est-il inadapté à ces données ?
+
+CheckM2 estime la **complétude** d'un génome (quelle proportion des gènes marqueurs attendus est présente) et sa **contamination** (gènes marqueurs présents en double). Sur l'assemblage test, il rend un verdict sévère : 76 % de complétude et 6,5 % de contamination, loin des seuils fixés en phase 3.
+
+Pourtant, la comparaison au génome de référence montrait 98,4 % du génome couvert, en un chromosome circulaire. Les deux constats sont contradictoires. Deux hypothèses :
+
+1. l'assemblage perd réellement de la séquence ;
+2. le critère ne mesure pas ce qu'on croit sur ces données.
+
+**Le témoin positif tranche.** On applique le même outil, la même base et la même commande à un génome dont on connaît la qualité : la référence publiée de la même souche, obtenue en lectures courtes très exactes.
+
+| Mesure | Référence (témoin) | Notre assemblage |
+| --- | --- | --- |
+| Complétude | **100 %** | 76,1 % |
+| Contamination | **0,04 %** | 6,5 % |
+| Gènes prédits | 2 652 | **4 085** |
+| Longueur moyenne des gènes | 298 aa | **184 aa** |
+
+Le témoin obtient un score parfait : l'outil fonctionne. Les deux dernières lignes donnent le mécanisme : **50 % de gènes en plus, et deux fois plus courts**. Les indels résiduels décalent le cadre de lecture, chaque gène touché est prédit en plusieurs morceaux, et les gènes marqueurs ne sont plus reconnus entiers. CheckM2 mesure ici la densité de gènes fragmentés, pas un manque d'ADN.
+
+**Que faire d'un critère invalidé ?** Trois options, et une seule est acceptable :
+
+| Option | Verdict |
+| --- | --- |
+| Garder le seuil tel quel | Tous les isolats seraient écartés, le projet s'arrête |
+| Abaisser le seuil, par exemple à 70 % | Un chiffre choisi après avoir vu les données, sans source : c'est exactement ce que la règle « fixer avant de voir » interdit |
+| **Requalifier le critère en indicateur** | La complétude est jugée autrement (taille de l'assemblage, taille du plus grand contig, couverture mesurée face à une référence) ; les valeurs de CheckM2 restent dans le tableau comme mesure de la qualité du consensus |
+
+**À retenir.** Un seuil n'est valable que si l'on sait ce qu'il mesure sur **ses** données. Un témoin positif distingue un défaut de l'objet d'un défaut de l'instrument, et il coûte une seule exécution. Et quand un critère tombe, on documente ce que l'on perd : ici, la contamination par une souche de la même espèce n'est plus détectée.
+
+### Étape 11. Chercher un seuil sourcé sur sa propre espèce
+
+**La question à se poser :** le seuil que je reprends a-t-il été établi sur mon espèce, ou transposé depuis une autre ?
+
+La vérification d'espèce repose sur l'**ANI** (identité nucléotidique moyenne) entre l'assemblage et un génome de référence de l'espèce. La règle de phase 3 disait : « ANI ≥ 95 %, sur une fraction alignée suffisante ». Pour coder cette règle, il faut un chiffre pour la fraction alignée.
+
+**Un premier seuil, sourcé mais transposé.** Un laboratoire de référence n'examine que les comparaisons dépassant 70 % de bases alignées, pour deux raisons énoncées : calculer l'ANI sur une portion significative du génome, et éviter des identités élevées mais fallacieuses, obtenues sur des régions répétées. L'étude porte cependant sur des entérobactéries, et ne mentionne pas notre genre.
+
+**Un second regard, sur l'espèce cible.** La question utile n'est pas « quel seuil de fraction alignée ? » mais « de combien mon espèce est-elle séparée de ses voisines ? ». La littérature taxonomique y répond :
+
+| Comparaison | ANI |
+| --- | --- |
+| Entre isolats de l'espèce | ≈ 98,8 % |
+| Espèce voisine la plus proche | 87 à 91 % |
+
+La marge est de 6 points sous le seuil de 95 %. L'ANI seule discrimine donc largement, et la fraction alignée n'ajoute rien à la décision. Son rôle résiduel, écarter une identité élevée calculée sur un fragment minuscule, est déjà couvert en amont par les critères de taille d'assemblage.
+
+**Décision :** décider sur l'ANI seule, avec un seuil sourcé sur l'espèce, et conserver la fraction alignée comme information.
+
+**À retenir.** Quand un seuil n'existe pas pour votre espèce, dites-le, et cherchez la **marge réelle** entre votre espèce et ses voisines. Un critère dont on ne sait pas justifier la valeur vaut souvent moins qu'un critère plus simple dont on connaît la portée.
+
+### Étape 12. Reconnaître une cause déjà identifiée
+
+**La question à se poser :** ce nouveau résultat anormal est-il un problème nouveau, ou la même cause qui se manifeste ailleurs ?
+
+Le typage MLST compare 7 gènes de ménage à une base d'allèles et attribue un *Sequence Type*. Sur l'assemblage test, aucun ST n'est attribué.
+
+Le même témoin que précédemment donne la réponse en une exécution :
+
+| Allèle | Référence (témoin) | Notre assemblage |
+| --- | --- | --- |
+| arcC | 3 | 1045 ? |
+| aroE | 1 | 1081 |
+| 5 autres gènes | exacts | identiques au témoin |
+| **ST** | **97** | **aucun** |
+
+Cinq allèles sur sept sont identiques ; les deux autres sont marqués comme imparfaits par l'outil lui-même. Un calcul d'ordre de grandeur confirme : le schéma couvre environ 3 150 pb, et l'assemblage porte environ 1,5 différence par kb, soit 4 à 5 erreurs attendues sur l'ensemble. **Une seule suffit à empêcher l'attribution d'un ST.**
+
+Deux précisions utiles :
+
+- les numéros d'allèles imparfaits (1045, 1081) ne sont pas interprétables : quand un indel rompt l'alignement, l'outil rapporte le meilleur allèle restant, qui n'a aucun rapport avec le vrai ;
+- changer d'outil de typage n'aiderait pas. Un schéma à cœur de génome, qui compare un millier de gènes au lieu de sept, serait encore plus sensible aux mêmes erreurs.
+
+**Conséquence sur un critère du projet.** La fiche projet exigeait « plusieurs ST, sans ST dominant ». Ce critère n'est plus vérifiable sous cette forme. La partie exploitable reste les **allèles appelés exactement** : deux lignées différentes diffèrent sur plusieurs des sept gènes, bien au-delà des deux erreurs observées. Le critère est donc conservé sous une forme dégradée, et la dégradation est documentée.
+
+**À retenir.** Quand un deuxième résultat anormal apparaît, cherchez d'abord s'il découle d'une cause déjà identifiée. Une cause unique qui explique plusieurs symptômes est plus probable, et plus facile à documenter, que plusieurs causes indépendantes.
+
+### Étape 13. Se méfier d'un premier résultat parfait
+
+**La question à se poser :** mon premier résultat de concordance prouve-t-il que le pipeline fonctionne ?
+
+L'outil de détection des résistances ne trouve, sur l'isolat test, aucun gène acquis ni mutation : il prédit une sensibilité à tout. L'antibiogramme indique également « sensible » pour les quatre antibiotiques retenus. **Quatre accords sur quatre.**
+
+Ce résultat ne prouve pourtant presque rien, et c'est le même raisonnement que celui appliqué à l'article modèle en phase 1. Un pipeline incapable de détecter quoi que ce soit, par exemple à cause d'un chemin de base de données erroné, obtiendrait exactement le même score sur un isolat sensible. **Un test n'a de valeur que s'il pouvait échouer.**
+
+Conséquence immédiate sur l'ordre de travail : il faut traiter en priorité les isolats **résistants**, et de préférence ceux des groupes les plus petits, qui sont les plus contraignants. Les métadonnées d'antibiogramme permettent de choisir ce lot avant tout téléchargement.
+
+**Un point de méthode préalable : la nomenclature.** Les deux sources ne nomment pas les molécules de la même façon. L'outil de prédiction peut employer un nom générique là où l'antibiogramme nomme une molécule précise. Avant toute comparaison, on établit une table de correspondance explicite, molécule par molécule, et on vérifie qu'il s'agit bien de la **molécule exacte testée** (règle 3 de la phase 1).
+
+**À retenir.** Un contrôle négatif (un isolat sensible) vérifie que le pipeline ne produit pas de faux positifs. Il ne dit rien de sa capacité à détecter. Les deux contrôles sont nécessaires, et c'est le second qui coûte le plus cher à obtenir.
+
 ### Bilan de la phase 4
 
 | Piège | Réflexe à adopter |
@@ -938,12 +1035,20 @@ C'est d'ailleurs en dessinant le schéma d'ensemble du projet qu'est apparu un �
 | Croire le titre « génome complet » | Compter les séquences de la référence |
 | Garder un réglage qu'on ne sait pas justifier | Le justifier par une mesure sur une souche de référence |
 | Tester une règle seulement sur des cas qui passent | Provoquer le cas d'exclusion |
+| Conclure qu'un assemblage est mauvais parce qu'un outil le dit | Passer un témoin positif dans le même outil |
+| Abaisser un seuil pour que les données passent | Requalifier le critère et documenter ce que l'on perd |
+| Reprendre un seuil établi sur une autre espèce sans le dire | Chercher la marge réelle entre son espèce et ses voisines |
+| Chercher une cause nouvelle à chaque anomalie | Vérifier d'abord si une cause déjà identifiée l'explique |
+| Se réjouir d'une concordance de 100 % | Vérifier que le test pouvait échouer |
+| Comparer deux sources sans vérifier leurs nomenclatures | Établir une table de correspondance molécule par molécule |
+
+**Le livrable de la phase 4 : un tableau, une ligne par isolat.** Les quatre tableaux produits par les étapes de contrôle sont fusionnés en un seul, où chaque isolat figure avec son statut final et la raison chiffrée de ce statut. Un isolat écarté n'y disparaît pas : il garde sa ligne, ses mesures disponibles, et `NA` pour les étapes qu'il n'a pas atteintes. C'est la traduction concrète du principe posé en phase 3 : le pipeline signale, l'humain décide, et personne ne disparaît en silence.
 
 **Questions transmises à la suite de la phase 4.**
 
-- Contrôle qualité des assemblages et vérification de l'espèce (CheckM2, FastANI), avec un tableau de statut par isolat.
-- Nature d'un élément circulaire de 57 kb trouvé chez SA67, sans correspondance dans la base de plasmides PLSDB : plasmide, ou morceau du chromosome ?
-- Passage aux 18 isolats par lots, dans la limite de l'espace disque.
+- Passage à l'échelle par lots, en commençant par les isolats résistants, dans la limite de l'espace disque.
+- Nature d'un élément circulaire de 57 kb trouvé sur l'isolat test, sans correspondance dans la base de plasmides : plasmide, ou morceau du chromosome ?
+- Construction du tableau 2 x 2 par antibiotique, et interprétation des discordances selon la grille de la phase 1.
 
 ---
 
@@ -986,6 +1091,11 @@ C'est d'ailleurs en dessinant le schéma d'ensemble du projet qu'est apparu un �
 | Polissage | Correction des erreurs d'un assemblage en réalignant les lectures dessus (ici avec Medaka). |
 | Appels de bases préliminaires | Basecalling fait pendant le séquençage, souvent avec un modèle rapide ; moins exact qu'un basecalling refait ensuite. |
 | Variable confondue | Facteur qui change en même temps que celui qu'on étudie, et empêche d'attribuer un effet à l'un ou à l'autre. |
+| Témoin positif | Échantillon dont on connaît le résultat attendu, passé dans la même procédure pour vérifier que l'instrument fonctionne. |
+| ANI | *Average Nucleotide Identity* : identité nucléotidique moyenne entre deux génomes ; au-dessus de 95 %, ils appartiennent à la même espèce. |
+| Complétude / contamination | Proportion des gènes marqueurs attendus qui sont présents / présents en double, estimée par un outil comme CheckM2. |
+| Cadre de lecture | Découpage de la séquence en triplets ; une insertion ou délétion non multiple de trois le décale et tronque la protéine. |
+| Contrôle négatif | Cas où la réponse attendue est « rien » ; il détecte les faux positifs, mais pas l'incapacité à détecter. |
 
 ---
 

@@ -2,13 +2,13 @@
 
 # Prédiction génomique de la résistance aux antibiotiques chez *Staphylococcus aureus* à partir de séquençage Oxford Nanopore
 
-**Rapport d'étape v1.2 : conception, préparation des données et assemblage**
+**Rapport d'étape v1.3 : conception, préparation des données, assemblage et prédiction des résistances**
 
 | | |
 | --- | --- |
 | **Auteure** | Aïnata Zida, ingénieure bio-informaticienne |
-| **Version** | v1.2, décembre 2026 |
-| **Statut** | Conception et préparation des données terminées ; implémentation Nextflow en cours (profondeur, assemblage et polissage fonctionnels et validés sur une souche de référence) |
+| **Version** | v1.3, décembre 2026 |
+| **Statut** | Conception et préparation des données terminées ; pipeline Nextflow fonctionnel de bout en bout sur un isolat, de la lecture brute au phénotype prédit. Passage à l'échelle en cours |
 | **Nature du projet** | Projet personnel, sur données publiques |
 
 ### Vue d'ensemble de l'étude
@@ -22,16 +22,17 @@ flowchart TD
     C -->|"chromosome ≥ 2,2 Mb"| D["Plasmides<br/>Plassembler"]
     C -->|"chromosome ≥ 2,2 Mb"| E["Polissage<br/>Medaka"]
     E --> V["Validation sur souches de référence<br/>dnadiff vs génomes publiés"]
-    E --> F["QC de l'assemblage et espèce<br/>CheckM2, FastANI"]
+    E --> F["QC de l'assemblage et espèce<br/>CheckM2 (informatif), FastANI"]
+    F -->|"ANI < 95 %"| X3["Mis à l'écart"]
     D --> G
-    F --> G["Typage et résistances<br/>mlst, ResFinder"]
+    F -->|"ANI ≥ 95 %"| G["Typage et résistances<br/>mlst, ResFinder"]
     G --> H["Concordance génotype / phénotype<br/>R, 4 antibiotiques"]
     P["Antibiogrammes<br/>EUCAST 2023"] --> H
 
     classDef prevu stroke-dasharray: 5 5
     classDef ecarte fill:#f5f5f5,stroke:#999,color:#666
-    class F,G,H,P prevu
-    class X1,X2 ecarte
+    class H,P prevu
+    class X1,X2,X3 ecarte
 ```
 
 *Traits pleins : étapes implémentées. Pointillés : étapes prévues. En gris : isolats écartés, avec leur raison.*
@@ -47,9 +48,15 @@ Ce rapport couvre les trois phases de conception et la première partie de l'imp
 - **Cadrage scientifique** : formulation de l'objectif et des critères de sélection des données, à partir de l'analyse critique de la littérature.
 - **Sélection et curation des données** : un jeu public de 18 isolats séquencés en Nanopore R10.4.1 a été retenu. L'audit de ses métadonnées a révélé des incohérences dans 7 des antibiotiques documentés. **4 antibiotiques fiables** ont été conservés.
 - **Conception du pipeline** : des règles de contrôle qualité chiffrées et sourcées, et un choix d'outils justifié par des benchmarks publiés et par les contraintes matérielles.
-- **Implémentation (phase 4, en cours)** : mesure de la profondeur, assemblage (Flye), récupération des plasmides (Plassembler) et polissage (Medaka) sont implémentés en Nextflow DSL2. Le polissage a été retenu sur mesure : sur la souche de référence SA67, il réduit de 36 % les différences avec le génome publié (section 7.4).
+- **Implémentation (phase 4, en cours)** : les neuf étapes du pipeline sont écrites en Nextflow DSL2 et s'exécutent de bout en bout, de la lecture brute au phénotype prédit par antibiotique, avec un conteneur à version figée par outil.
 
-Deux constats sur les données ont orienté l'implémentation : les lectures distribuées par SRA sont des appels de bases préliminaires, de qualité moyenne Q ≈ 9,4 ; et la qualité des assemblages dépend surtout de la profondeur et de la longueur des lectures (section 7). Aucun résultat sur les résistances n'est encore présenté.
+Trois constats ont orienté l'implémentation, chacun établi par une mesure :
+
+1. Les lectures distribuées par SRA sont des **appels de bases préliminaires** (Q moyen ≈ 9,4, soit environ 11 % d'erreur), et non le basecalling soigné dont l'article d'origine rapporte les performances.
+2. À qualité de bases égale, ce sont la **profondeur et la longueur des lectures** qui déterminent la continuité de l'assemblage.
+3. Les **indels résiduels** se propagent aux étapes suivantes : ils font chuter la complétude estimée par CheckM2 et empêchent l'attribution d'un ST. Dans les deux cas, un témoin positif a identifié la cause (sections 7.5 et 7.7).
+
+Un premier résultat génotype / phénotype est disponible sur l'isolat SA67, sensible aux quatre antibiotiques : 4 accords sur 4 (section 7.8). Ce résultat ne prendra sa valeur qu'une fois confronté à des isolats résistants.
 
 ---
 
@@ -66,7 +73,7 @@ La question centrale est donc : **dans quelle mesure le génome permet-il de pr�
 | 1. Cadrage scientifique | Objectif, revue de la littérature, critères de données | Fiche projet | Terminée |
 | 2. Données | Sélection, audit et curation d'un jeu public | Jeu de données justifié | Terminée |
 | 3. Stratégie | Schéma d'analyse, règles de QC, choix des outils | Pipeline défendable | Terminée |
-| 4. Implémentation | Nextflow DSL2, conteneurs, tests sur un isolat | Pipeline minimal fonctionnel | En cours : profondeur, assemblage et polissage validés sur SA67 |
+| 4. Implémentation | Nextflow DSL2, conteneurs, tests sur un isolat | Pipeline minimal fonctionnel | En cours : les 9 étapes tournent de bout en bout sur SA67 ; passage à l'échelle engagé |
 | 5. Analyse | Concordance génotype / phénotype, discordances | Interprétation critique | En attente |
 | 6. Reproductibilité | Tests, documentation, publication | Dépôt GitHub reproductible | En attente |
 
@@ -196,12 +203,16 @@ Les règles sont fixées **avant** l'examen des données, pour ne pas être ajus
 | Profondeur de séquençage | ≥ 20x | FAQ de l'assembleur Flye |
 | Taille totale de l'assemblage | 2,2 à 3,4 Mb | NCBI, fourchette attendue pour *S. aureus* (taxid 1280) |
 | Taille du plus grand contig | 2,2 à 3,4 Mb (chromosome complet) | NCBI |
-| Complétude / contamination | ≥ 99 % / ≤ 5 % | Nagy et al. (2026) |
-| Espèce | ANI ≥ 95 % avec NCTC 8325, sur une fraction alignée suffisante | Seuil d'espèce usuel |
+| Complétude / contamination | **Critère abandonné** : rapporté à titre informatif (voir ci-dessous) | Seuils initiaux : Nagy et al. (2026) |
+| Espèce | ANI ≥ 95 % avec NCTC 8325 (RefSeq GCF_000013425.1) | Jain et al. (2018) ; marge vérifiée chez *S. aureus* : Yan et al. (2025), Tong et al. (2015) |
 
 Au-dessus de 20x, l'hétérogénéité de profondeur est acceptée et documentée. La profondeur calculée sur les seules lectures ≥ Q10 est rapportée à titre **informatif** : elle n'entre pas dans le statut. On vérifiera si les discordances se concentrent sur les isolats les moins profonds.
 
-La règle du plus grand contig est appliquée **dès la sortie de Flye** : les isolats dont le chromosome est fragmenté ne sont pas transmis à Plassembler ni à Medaka, et sont signalés.
+La règle du plus grand contig est appliquée **dès la sortie de Flye** : les isolats dont le chromosome est fragmenté ne sont pas transmis à Plassembler ni à Medaka, et sont signalés. De même, le typage et la détection des résistances ne portent que sur les isolats dont l'espèce est confirmée.
+
+**Un critère a été abandonné en cours de route, sur preuve.** Les seuils de complétude et de contamination de CheckM2 ne mesurent pas ce pour quoi ils avaient été choisis sur ces données : les indels résiduels fragmentent les gènes et font chuter la complétude estimée, alors que la séquence est bien présente. Un témoin positif l'établit (section 7.5). La complétude est donc désormais jugée sur la **séquence** (taille de l'assemblage, taille du plus grand contig, et couverture mesurée par dnadiff pour les souches de référence), et les valeurs de CheckM2 sont conservées dans le tableau de bilan comme **indicateur de qualité du consensus**. Les seuils initiaux n'ont pas été abaissés : un seuil choisi après avoir vu les données aurait contredit la règle « fixer les règles avant de voir les données ».
+
+**Conséquence assumée** : la contamination par une autre souche de *S. aureus* n'est plus détectée. FastANI ne détecte qu'une contamination par une autre espèce.
 
 ### 5.3 Choix des outils
 
@@ -212,10 +223,10 @@ La règle du plus grand contig est appliquée **dès la sortie de Flye** : les i
 | Assemblage | **Flye 2.9.7** (`--nano-raw`, `--asm-coverage 100`) | Mode choisi d'après l'erreur mesurée des lectures (≈ 11 %, au-delà des 5 % de `--nano-hq`) ; au-delà de 100x, assemblage initial sur les lectures les plus longues (section 7.2) | **Hybracter** : image Docker de 6,5 Gio compressés, impossible à décompresser sur les 18 Go libres (mesuré). Ses étapes principales sont reproduites module par module. **Autocycler** : environ 146 h-CPU par isolat, soit environ 22 mois de quota de calcul pour 18 isolats |
 | Plasmides | **Plassembler 1.8.5** (mode `long`, sur l'assemblage Flye) | Récupère les petits plasmides que Flye manque, or pE194 (*ermC*) fait 3 728 pb ; c'est le composant de Hybracter qui assure la récupération des plasmides (96 % contre 56 % pour Flye seul, Nagy et al., 2026) | **Flye seul** : peine avec les plasmides < 10 kb |
 | Polissage | **Medaka 2.3.0**, modèle `r1041_e82_400bps_bacterial_methylation` | Modèle imposé, faute de modèle de basecalling connu ; retenu parce qu'il réduit de 36 % les différences avec le génome de référence (section 7.4) | Pas de polissage : plus d'erreurs, mesuré |
-| QC assemblage | CheckM2 | Complétude et contamination ; la longueur moyenne des gènes sert d'indicateur indirect des erreurs d'indel | - |
-| Espèce | FastANI | Question binaire, outil léger | **Kraken2** : base réduite de 8 Go, incompatible avec le stockage disponible |
-| Typage | mlst | Diversité génétique ; lancé après la vérification de l'espèce | - |
-| Résistances | **ResFinder** | Meilleure exactitude équilibrée (0,80, moyenne sur 27 espèces ; Ring et al., 2026) ; prédiction de phénotype par antibiotique ; comparaison de séquences nucléotidiques, a priori moins sensible aux indels résiduels qu'une recherche protéique | **DeepARG** : pas de détection de mutations, spécificité de 0,52. **AMRFinderPlus** : performances inférieures dans ce benchmark |
+| QC assemblage | **CheckM2 1.1.0** (base PLSDB-indépendante, 2,9 Go) | Conservé comme **indicateur** de qualité du consensus (complétude, contamination, longueur moyenne des gènes), et non comme critère d'exclusion (section 5.2) | - |
+| Espèce | **FastANI 1.34**, contre NCTC 8325 | Question binaire, outil léger (32 Mo). Seuil de 95 % d'ANI : chez *S. aureus*, les espèces les plus proches (*S. argenteus*, *S. schweitzeri*, *S. roterodami*) se situent entre 87 et 91 %, soit une marge de 6 points | **Kraken2** : base réduite de 8 Go, incompatible avec le stockage disponible |
+| Typage | **mlst 2.35.0** (schéma `saureus`, PubMLST) | Diversité génétique ; lancé après la vérification de l'espèce. Conteneur avec schémas inclus, sans base à télécharger | - |
+| Résistances | **ResFinder 4.7.2** (StaPH-B, bases incluses ; `-acq -c`, identité et couverture ≥ 80 %) | Seuils repris de l'étude modèle (Kannekens-Jager et al., 2024). PointFinder couvre *S. aureus*, donc les mutations ponctuelles sont recherchées aussi. Meilleure exactitude équilibrée (0,80, moyenne sur 27 espèces ; Ring et al., 2026) ; prédiction de phénotype par antibiotique ; comparaison de séquences nucléotidiques, a priori moins sensible aux indels résiduels qu'une recherche protéique | **DeepARG** : pas de détection de mutations, spécificité de 0,52. **AMRFinderPlus** : performances inférieures dans ce benchmark |
 | Validation | dnadiff (MUMmer4 4.0.1) | Liste SNP, indels et régions manquantes par rapport au génome publié | - |
 | Comparaison | Script R | Tableaux 2 × 2 et visualisations | - |
 
@@ -234,9 +245,12 @@ La règle du plus grand contig est appliquée **dès la sortie de Flye** : les i
 - **Qualité des lectures** : appels de bases préliminaires (Q moyen ≈ 9,4 ; environ 11 % d'erreur), de modèle inconnu. Les assemblages polis gardent environ 1,5 différence par kb avec la référence, majoritairement des indels (section 7.4). Les résultats de l'article d'origine reposent sur un nouveau basecalling (Dorado SUP v5), non reproductible ici faute de GPU.
 - **Benchmarks multi-espèces** : les performances citées pour ResFinder et pour la récupération des plasmides sont des moyennes sur d'autres espèces ou plusieurs espèces, pas des mesures chez *S. aureus*. Celles de Nagy et al. portent sur Hybracter complet, et non sur sa reproduction module par module.
 - **Référence de validation partielle** : le génome publié de Wood 46 est un assemblage Illumina en 44 contigs. Il valide l'exactitude des bases, pas la structure ; une partie des différences mesurées peut venir de la référence elle-même.
+- **Critère de complétude abandonné** : les seuils CheckM2 ne sont pas applicables à ces assemblages (section 5.2). La contamination par une autre souche de la même espèce n'est donc pas contrôlée.
+- **ST non attribuable** : les indels résiduels touchent les gènes du schéma MLST, et aucun ST n'a pu être attribué à SA67 (section 7.7). Le critère de diversité génétique de la fiche projet sera évalué sur les **allèles appelés exactement**, et non sur des ST nommés.
+- **Nomenclature des antibiotiques** : ResFinder emploie `penicillin` là où l'antibiogramme indique la benzylpénicilline, et `cefoxitin` pour le dépistage de la méthicilline. La correspondance est explicitée en section 7.8.
 - **Contig de 57 kb non résolu chez SA67** : circulaire, 0,83 copie, sans correspondance dans PLSDB. Plasmide ou fragment chromosomique : la question reste ouverte (section 7.3).
 - **Métadonnées partiellement incohérentes** : les antibiotiques exclus pourront faire l'objet d'une analyse complémentaire si les auteurs confirment l'origine de l'erreur.
-- **Ressources limitées** (16 Go de RAM, 18 Go de disque libre avant les images Docker) : les conteneurs occupent 10,2 Go ; les 18 isolats seront traités par lots.
+- **Ressources limitées** (16 Go de RAM, 32 Go de disque dont 13 Go occupés par le système) : les conteneurs d'assemblage et d'analyse ne tiennent pas ensemble sur le disque. Le pipeline est donc exécuté en deux temps, et les isolats traités par lots (section 7.9).
 
 ## 7. Implémentation Nextflow (phase 4, en cours)
 
@@ -250,8 +264,18 @@ La règle du plus grand contig est appliquée **dès la sortie de Flye** : les i
 | QC du chromosome (`workflow`) | Aiguillage : plus grand contig ≥ 2,2 Mb vers Plassembler et Medaka ; sinon, isolat signalé et mis à l'écart | Opérateur `branch` |
 | `PLASSEMBLER` | Récupération et circularisation des plasmides ; comparaison à PLSDB | Plassembler 1.8.5 (StaPH-B, base incluse) |
 | `MEDAKA` | Polissage de l'assemblage Flye | Medaka 2.3.0 (BioContainers) |
+| `CHECKM2` | Complétude, contamination et indicateurs de qualité du consensus | CheckM2 1.1.0 (BioContainers) + base de 2,9 Go |
+| `FASTANI` | ANI contre NCTC 8325, et statut d'espèce | FastANI 1.34 (BioContainers) |
+| QC de l'espèce (`workflow`) | Aiguillage : seuls les isolats à ANI ≥ 95 % passent au typage et aux résistances | Opérateur `branch` |
+| `MLST` | Sequence Type et profil allélique (7 gènes) | mlst 2.35.0 (BioContainers) |
+| `RESFINDER` | Gènes acquis, mutations ponctuelles, et phénotype prédit par antibiotique | ResFinder 4.7.2 (StaPH-B, bases incluses) |
+| `BILAN` | Fusion des quatre tableaux en une ligne par isolat, avec son statut final | `awk` |
 
-Tous les seuils sont des paramètres de `nextflow.config`, avec leur source en commentaire : taille de génome, profondeur minimale, seuil de qualité, mode de Flye, couverture d'assemblage, taille minimale du chromosome et modèle Medaka. Les process mesurent ; les décisions (seuils, aiguillage) sont prises dans le `workflow`, de sorte qu'un changement de seuil ne relance pas l'assemblage.
+Tous les seuils sont des paramètres de `nextflow.config`, avec leur source en commentaire : taille de génome, profondeur minimale, seuil de qualité, mode de Flye, couverture d'assemblage, taille minimale du chromosome, modèle Medaka, seuil d'ANI, schéma MLST, identité et couverture de ResFinder.
+
+**Principe de conception : le process mesure, le workflow décide.** Chaque process produit une valeur (longueur du plus grand contig, statut de profondeur, statut d'espèce) ; la comparaison aux seuils et l'aiguillage des isolats se font dans le `workflow`, avec l'opérateur `branch`. Deux conséquences : un changement de seuil ne relance pas les étapes de calcul, et chaque règle n'est écrite qu'à un seul endroit, ce qui interdit toute divergence entre le tableau de résultats et la décision prise.
+
+**Trois points de contrôle** aiguillent les isolats : la profondeur (après `DEPTH_QC`), la continuité du chromosome (après `FLYE`) et l'espèce (après `FASTANI`). À chacun, l'isolat écarté est signalé à l'écran et conserve sa ligne dans le tableau de bilan, avec sa raison chiffrée.
 
 ### 7.2 Qualité des lectures
 
@@ -294,25 +318,107 @@ L'assemblage de SA67 est comparé par dnadiff au génome publié de Wood 46 (ATC
 - **Medaka est conservé** : faute de modèle de basecalling connu, le modèle bactérien a été imposé, puis validé par cette mesure.
 - **Les indels représentent 88 % des différences restantes**, un profil typique des lectures Nanopore. Un indel dans un gène décale le cadre de lecture : ce risque sera pris en compte dans l'interprétation des discordances (section 3.3).
 
-### 7.5 Ressources mesurées
+### 7.5 Contrôle qualité de l'assemblage : un critère invalidé par un témoin
+
+CheckM2 classe SA67 hors des seuils fixés en phase 3, alors que dnadiff montre que l'assemblage couvre 98,4 % du génome de référence en un chromosome circulaire. Pour départager une erreur d'assemblage d'un défaut de l'outil, le même conteneur a été appliqué au génome de référence Wood 46, très exact base par base.
+
+| Mesure | Wood 46 (témoin, Illumina) | SA67 (notre assemblage) |
+| --- | --- | --- |
+| Complétude | **100 %** | 76,1 % |
+| Contamination | **0,04 %** | 6,5 % |
+| Gènes prédits | 2 652 | **4 085** (+54 %) |
+| Longueur moyenne des gènes | 298 aa | **184 aa** |
+| Densité codante | 0,839 | 0,782 |
+
+Le témoin obtient un score parfait : l'outil et la base fonctionnent. L'écart vient donc de notre consensus. Le mécanisme est lisible dans les deux dernières lignes : les indels décalent le cadre de lecture, chaque gène touché est prédit en deux ou trois morceaux courts, et CheckM2 ne reconnaît plus les gènes marqueurs entiers. **CheckM2 mesure ici la densité de gènes fragmentés, non un manque d'ADN ni une contamination.** Le critère a donc été requalifié en indicateur (section 5.2).
+
+### 7.6 Vérification de l'espèce
+
+| Mesure, SA67 contre NCTC 8325 | Valeur |
+| --- | --- |
+| ANI | **98,89 %** |
+| Fraction alignée | 91,7 % |
+| Statut | *S. aureus* |
+
+La valeur se situe au centre de la distribution attendue au sein de l'espèce (98,78 % ± 1,92 ; Yan et al., 2025), et très au-dessus des espèces voisines du complexe *S. aureus*, situées entre 87 et 91 %. Le critère de fraction alignée, prévu en phase 3 sans valeur chiffrée, a été **écarté de la décision** : aucune source ne le définit pour *S. aureus*, et la marge de 6 points sur l'ANI rend l'espèce discriminable sans lui. La fraction est conservée dans le tableau, à titre informatif.
+
+### 7.7 Typage MLST : un second effet des indels
+
+| Allèle | Wood 46 (témoin) | SA67 (notre assemblage) |
+| --- | --- | --- |
+| arcC | **3** | 1045 ? |
+| aroE | **1** | 1081 |
+| glpF, gmk, pta, tpi, yqiL | 1, 1, 1, 5, 3 | 1, 1, 1, 5, 3 |
+| **ST** | **97** | **aucun** |
+
+Cinq allèles sur sept sont identiques au témoin ; les deux qui diffèrent sont exactement ceux que mlst signale comme imparfaits (`?`). Le MLST exige une identité parfaite sur environ 450 pb par gène, soit 3 150 pb pour le schéma : à 1,5 différence par kb, on attend 4 à 5 erreurs réparties sur l'ensemble, et une seule suffit à empêcher l'attribution d'un ST. Les numéros 1045 et 1081 ne sont pas interprétables : lorsqu'un indel rompt l'alignement, mlst rapporte le meilleur allèle restant.
+
+C'est la **deuxième manifestation indépendante** de la même cause, après CheckM2. Conséquence pour la fiche projet : le critère de diversité génétique sera évalué sur les allèles appelés exactement, et non sur des ST nommés.
+
+### 7.8 Prédiction des résistances et premier résultat de concordance
+
+ResFinder est exécuté avec `-acq` (gènes acquis) et `-c` (mutations ponctuelles), aux seuils d'identité et de couverture de 80 % de l'étude modèle. PointFinder couvre `staphylococcus_aureus`, ce qui répond à une question laissée ouverte en phase 3.
+
+**Correspondance des nomenclatures**, nécessaire pour comparer la molécule exacte testée :
+
+| Antibiogramme (Zenodo) | ResFinder |
+| --- | --- |
+| Cefoxitin-Screen / Oxacillin | `cefoxitin` |
+| Benzylpenicillin | `penicillin` (pénicilline G) |
+| Gentamicin | `gentamicin` |
+| Erythromycin | `erythromycin` |
+
+**Résultat sur SA67.** Aucun gène acquis ni mutation ponctuelle détectés.
+
+| Antibiotique | Prédiction | Antibiogramme (CMI) | Accord |
+| --- | --- | --- | --- |
+| Céfoxitine | pas de résistance | NEG (dépistage) | oui |
+| Benzylpénicilline | pas de *blaZ* | S (≤ 0,03 mg/L) | oui |
+| Gentamicine | pas de résistance | S (≤ 0,5 mg/L) | oui |
+| Érythromycine | pas de résistance | S (≤ 0,25 mg/L) | oui |
+
+**4 accords sur 4, dont la portée est limitée.** SA67 est sensible aux quatre molécules : un pipeline incapable de détecter quoi que ce soit obtiendrait le même score. C'est précisément la faiblesse relevée dans l'étude modèle, dont les 16 isolats étaient tous résistants à la méthicilline. Ce résultat ne vaut donc que comme contrôle négatif, et la concordance ne sera évaluable qu'après l'ajout d'isolats résistants.
+
+### 7.9 Ressources et gestion du stockage
 
 | Étape | Mesure |
 | --- | --- |
 | SeqKit (un isolat) | ≈ 10 s, moins de 60 Mo de mémoire |
 | Flye, SA62 (39x) | 3 min 36 s, 8,5 Go de mémoire maximale |
 | Flye, SA62 et SA67 (`--asm-coverage 100`) | ≈ 20 min pour les deux isolats |
-| Plassembler + Medaka, SA67 | ≈ 14 min (exécution du pipeline) |
-| Images Docker (Flye, Plassembler, Medaka) | 10,2 Go une fois décompressées ; il reste 8,2 Go de disque |
+| Plassembler + Medaka, SA67 | ≈ 14 min |
+| CheckM2, un isolat | ≈ 2 min |
+| FastANI, mlst, ResFinder, un isolat | moins d'une minute chacun |
 
-### 7.6 Écarts par rapport à la stratégie prévue
+**Tailles mesurées des images et des bases** (une image décompressée occupe environ quatre fois sa taille annoncée par le registre) :
+
+| Image ou base | Sur le disque |
+| --- | --- |
+| Plassembler 1.8.5 (StaPH-B, base incluse) | 6,6 Go |
+| Medaka 2.3.0 | 3,2 Go |
+| CheckM2 1.1.0 | 3,0 Go |
+| Base CheckM2 (`uniref100.KO.1.dmnd`) | 2,9 Go |
+| Flye, mlst, ResFinder, MUMmer4, SeqKit | 2,0 Go au total |
+
+**Le disque est la contrainte dimensionnante du projet**, davantage que la mémoire ou le temps de calcul. Trois conséquences :
+
+1. **Hybracter a dû être abandonné** : son image de 6,5 Gio compressés n'a pas pu être décompressée, même avec 18 Go libres.
+2. **Le pipeline s'exécute en deux temps.** Les conteneurs d'assemblage (Plassembler, Medaka) et ceux d'analyse (CheckM2 et sa base) ne tiennent pas ensemble. Comme Nextflow ne réexécute pas une tâche déjà en cache, une image peut être retirée après usage sans perte : on assemble, on retire Plassembler, puis on installe CheckM2 et on relance avec `-resume`.
+3. **Les isolats sont traités par lots** de deux ou trois ; après chaque lot, les lectures traitées sont supprimées et `nextflow clean -but last` libère les dossiers de travail des exécutions antérieures.
+
+### 7.10 Écarts par rapport à la stratégie prévue
 
 - **Hybracter remplacé par Flye, Plassembler et Medaka**, chacun dans son conteneur : l'image Hybracter ne tient pas sur le disque disponible.
 - **Isolat test : SA67 au lieu de SA62.** SA62 est le cas le plus défavorable de la série ; SA67 est une souche de référence à forte profondeur.
 - **Paramètres d'assemblage et de polissage fixés d'après des mesures** (taux d'erreur des lectures, dnadiff), et non d'après la chimie annoncée.
 - **Téléchargement manuel depuis ENA** pour les isolats test ; nf-core/fetchngs reste prévu pour la suite.
 - **Machine de 4 cœurs et 16 Go** pour l'assemblage ; 2 cœurs suffisent pour la mesure de profondeur.
+- **Critère de complétude CheckM2 requalifié en indicateur**, sur la foi d'un témoin positif (section 7.5).
+- **Critère de fraction alignée écarté** de la décision d'espèce, faute de source applicable à *S. aureus* (section 7.6).
+- **Diversité génétique évaluée sur les allèles exacts** et non sur des ST nommés, les ST n'étant pas attribuables sur ces assemblages (section 7.7).
+- **Exécution en deux temps**, imposée par la taille des conteneurs (section 7.9).
 
-### 7.7 Lancer le pipeline
+### 7.11 Lancer le pipeline
 
 Prérequis : Nextflow, Docker, et une machine de 4 cœurs et 16 Go.
 
@@ -339,20 +445,34 @@ docker run --rm -v "$PWD":/data -w /data quay.io/biocontainers/mummer4:4.0.1--pl
 | `main.nf` | Pipeline Nextflow (DSL2) |
 | `nextflow.config` | Paramètres sourcés, Docker, ressources, rapports d'exécution |
 | `assets/samplesheet.csv` | Feuille d'échantillons : isolat et chemin du FASTQ |
+| `results/bilan_qc.tsv` | **Tableau de synthèse : une ligne par isolat, avec son statut final et sa raison** |
 | `results/profondeur.tsv` | Profondeur totale et ≥ Q10, statut, par isolat |
+| `results/assemblage.tsv` | Plus grand contig et statut du chromosome |
+| `results/checkm2.tsv` | Complétude, contamination, longueur moyenne des gènes |
+| `results/especes.tsv` | ANI, fraction alignée, statut d'espèce |
+| `results/mlst.tsv` | Sequence Type et profil allélique |
+| `results/resistances.tsv` | Phénotype prédit par antibiotique |
 | `results/flye/`, `results/plassembler/`, `results/medaka/` | Assemblages bruts, plasmides, assemblages polis |
 | `results/pipeline_info/` | Rapport d'exécution et ressources consommées (`trace.txt`) |
+
+**Exemple de tableau de bilan** (deux isolats test) :
+
+| isolat | profondeur_x | plus_grand_contig | statut_chromosome | completude | ani | statut_final |
+| --- | --- | --- | --- | --- | --- | --- |
+| SA62 | 39,1 | 1 205 736 | fragmente | NA | NA | mis à l'écart : chromosome fragmenté |
+| SA67 | 225,4 | 2 761 409 | complet | 76,1 | 98,89 | conforme |
 
 ## 8. Prochaines étapes
 
 1. **Fait** : environnement (GitHub Codespaces, Nextflow, Docker) et téléchargement des isolats test.
 2. **Fait** : mesure de la profondeur et de la qualité des lectures.
 3. **Fait** : assemblage, récupération des plasmides et polissage, validés sur la souche de référence SA67.
-4. **À venir** : contrôle qualité de l'assemblage et vérification de l'espèce (CheckM2, FastANI), avec un tableau de statut par isolat.
-5. Typage (mlst) et détection des résistances (ResFinder) ; intégration de dnadiff au pipeline pour les trois souches de référence.
-6. Passage à l'échelle des 18 isolats, par lots, avec suppression des lectures traitées.
-7. Analyse de concordance en R et interprétation des discordances ; test de reproductibilité entre laboratoires.
-8. Tests automatisés, documentation utilisateur et publication du dépôt.
+4. **Fait** : contrôle qualité de l'assemblage et vérification de l'espèce (CheckM2, FastANI), avec un tableau de statut par isolat.
+5. **Fait** : typage (mlst) et détection des résistances (ResFinder), jusqu'au phénotype prédit par antibiotique.
+6. **En cours** : passage à l'échelle par lots. Priorité aux isolats **résistants**, seuls capables de mettre le pipeline à l'épreuve : SA65, SA66 et SA72 (gentamicine), SA72, SA73, SA74 et SA77 (érythromycine). Ces six isolats, avec SA67, donnent un contraste résistant / sensible sur les quatre antibiotiques et contiennent la totalité des résistants des deux plus petits groupes.
+7. Analyse de concordance en R, tableau 2 × 2 par antibiotique, et interprétation des discordances selon la grille de la section 3.3.
+8. Intégration de dnadiff au pipeline pour les trois souches de référence, et test de reproductibilité entre laboratoires.
+9. Tests automatisés, documentation utilisateur et publication du dépôt.
 
 ---
 
@@ -363,6 +483,12 @@ docker run --rm -v "$PWD":/data -w /data quay.io/biocontainers/mummer4:4.0.1--pl
 - Kannekens-Jager M.M. et al. (2024). Methicillin-resistant *Staphylococcus aureus* outbreak in a Dutch equine referral clinic. *Journal of Medical Microbiology*, 73(8):001873. [doi:10.1099/jmm.0.001873](https://doi.org/10.1099/jmm.0.001873)
 - Dabernig-Heinz J., Galeone V., Sedaghatjoo S., Steinmetz I., Kohler C., Hölzer M., Wagner G.E. (2025). A whole-genome sequencing dataset of nanopore raw signals for bacterial genotyping and methylation analysis. *Scientific Data*, 12:1905. [doi:10.1038/s41597-025-06319-4](https://doi.org/10.1038/s41597-025-06319-4)
 - Balachandran M., Riley M.C., Bemis D.A., Kania S.A. (2017). Complete genome sequence of *Staphylococcus aureus* strain Wood 46. *Genome Announcements*, 5(13):e00087-17. [doi:10.1128/genomeA.00087-17](https://doi.org/10.1128/genomeA.00087-17). Données : MTFQ00000000.
+
+**Taxonomie et seuils d'espèce**
+
+- Jain C., Rodriguez-R L.M., Phillippy A.M., Konstantinidis K.T., Aluru S. (2018). High throughput ANI analysis of 90K prokaryotic genomes reveals clear species boundaries. *Nature Communications*, 9:5114. [doi:10.1038/s41467-018-07641-9](https://doi.org/10.1038/s41467-018-07641-9)
+- Yan A., Kus J.V., Sant N. (2025). The *Staphylococcus aureus* complex: implications for the clinical microbiology laboratory. *Journal of Clinical Microbiology*, 63(7). [doi:10.1128/jcm.01276-24](https://doi.org/10.1128/jcm.01276-24)
+- Tong S.Y.C., Schaumburg F., Ellington M.J., et al. (2015). Novel staphylococcal species that form part of a *Staphylococcus aureus*-related complex: *Staphylococcus argenteus* sp. nov. and *Staphylococcus schweitzeri* sp. nov. *International Journal of Systematic and Evolutionary Microbiology*, 65:15-22. [doi:10.1099/ijs.0.062752-0](https://doi.org/10.1099/ijs.0.062752-0)
 
 **Benchmarks**
 
@@ -379,4 +505,6 @@ docker run --rm -v "$PWD":/data -w /data quay.io/biocontainers/mummer4:4.0.1--pl
 **Ressources et outils**
 
 - [NCBI, Genome Size Check](https://ncbi.nlm.nih.gov/assembly/help/genome-size-check) ; [FAQ de Flye](https://github.com/mikolmogorov/Flye/blob/flye/docs/FAQ.md) ; [Flye, usage](https://github.com/mikolmogorov/Flye/blob/flye/docs/USAGE.md)
-- Documentation : [Plassembler](https://github.com/gbouras13/plassembler), [Medaka](https://github.com/nanoporetech/medaka), [Hybracter](https://github.com/gbouras13/hybracter), [nf-core/fetchngs](https://nf-co.re/fetchngs/latest/docs/usage/), [FastANI](https://github.com/ParBLiSS/FastANI), [MUMmer4](https://github.com/mummer4/mummer), [ResFinder](https://github.com/genomicepidemiology/resfinder)
+- Documentation : [Plassembler](https://github.com/gbouras13/plassembler), [Medaka](https://github.com/nanoporetech/medaka), [Hybracter](https://github.com/gbouras13/hybracter), [nf-core/fetchngs](https://nf-co.re/fetchngs/latest/docs/usage/), [FastANI](https://github.com/ParBLiSS/FastANI), [MUMmer4](https://github.com/mummer4/mummer), [ResFinder](https://github.com/genomicepidemiology/resfinder), [CheckM2](https://github.com/chklovski/CheckM2), [mlst](https://github.com/tseemann/mlst)
+- [PubMLST, *S. aureus*](https://pubmlst.org/organisms/staphylococcus-aureus) : schéma de typage à 7 gènes de ménage.
+- Génome de référence d'espèce : *S. aureus* subsp. *aureus* NCTC 8325, RefSeq [GCF_000013425.1](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000013425.1/) (chromosome NC_007795.1, 2 821 361 pb).
