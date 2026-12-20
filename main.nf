@@ -145,7 +145,7 @@ process FASTANI {
     path reference
 
     output:
-    path("${sample}.fastani.tsv")
+    tuple val(sample), path("${sample}.fastani.tsv"), env('ESPECE')
 
     script:
     """
@@ -155,6 +155,30 @@ process FASTANI {
                statut = (\$3 >= ${params.min_ani}) ? "S. aureus" : "espece a verifier"
                printf "%s\\t%.2f\\t%.1f\\t%s\\n", s, \$3, frac, statut }
        END   { if (NR==0) printf "%s\\tNA\\tNA\\tespece a verifier (aucun alignement)\\n", s }' brut.tsv > ${sample}.fastani.tsv
+    ESPECE=\$(cut -f4 ${sample}.fastani.tsv)
+    """
+}
+
+process MLST {
+    tag "$sample"
+    container 'quay.io/biocontainers/mlst:2.35.0--hdfd78af_1'
+    publishDir "${params.outdir}/mlst", mode: 'copy'
+    cpus 2
+    memory '4 GB'
+
+    input:
+    tuple val(sample), path(assembly)
+
+    output:
+    path("${sample}.mlst.tsv")
+
+    script:
+    """
+    mlst --scheme ${params.mlst_scheme} --quiet ${assembly} > brut.tsv
+    awk -v s=${sample} -F'\\t' \\
+      '{ profil = ""
+         for (i = 4; i <= NF; i++) profil = profil (i > 4 ? "," : "") \$i
+         printf "%s\\t%s\\t%s\\t%s\\n", s, \$2, \$3, profil }' brut.tsv > ${sample}.mlst.tsv
     """
 }
 
@@ -257,6 +281,7 @@ workflow {
     complet_ch = reads_ch.join(flye_qc.complet.map { sample, dir, max_len, st -> tuple(sample, dir) })
     PLASSEMBLER(complet_ch)
     MEDAKA(complet_ch)
+
     // 4. Contrôle qualité de l'assemblage poli (informatif : n'exclut aucun isolat)
     CHECKM2(MEDAKA.out, file(params.checkm2_db))
 
@@ -265,14 +290,40 @@ workflow {
         storeDir: params.outdir,
         seed: "isolat\tcompletude\tcontamination\tdensite_codante\tlongueur_moy_genes\tnb_genes\n"
     )
+
     FASTANI(MEDAKA.out, file(params.ref_genome))
 
-    especes_tsv = FASTANI.out.collectFile(
-        name: 'especes.tsv',
-        storeDir: params.outdir,
-        seed: "isolat\tani\tfraction_alignee\tstatut\n"
-    )
+    especes_tsv = FASTANI.out.map { sample, tsv, esp -> tsv }
+        .collectFile(
+            name: 'especes.tsv',
+            storeDir: params.outdir,
+            seed: "isolat\tani\tfraction_alignee\tstatut\n"
+        )
 
+    // QC : le typage et la détection des résistances ne portent que sur les isolats
+    // dont l'espèce est confirmée (un schéma MLST appliqué à une autre espèce peut
+    // attribuer un ST trompeur)
+    espece_qc = FASTANI.out.branch { sample, tsv, esp ->
+        aureus: esp == 'S. aureus'
+        autre:  true
+    }
+    espece_qc.autre.view { sample, tsv, esp ->
+        "${sample} : ${esp}, typage et detection des resistances non lances"
+    }
+
+    aureus_ch = MEDAKA.out
+        .join(espece_qc.aureus.map { sample, tsv, esp -> tuple(sample, esp) })
+        .map { sample, fasta, esp -> tuple(sample, fasta) }
+
+    // 4a. Typage
+    MLST(aureus_ch)
+
+    mlst_tsv = MLST.out.collectFile(
+        name: 'mlst.tsv',
+        storeDir: params.outdir,
+        seed: "isolat\tschema\tST\tprofil_allelique\n"
+    )
+    
     // 5. Tableau de bilan : une ligne par isolat, avec sa raison
     BILAN(profondeur_tsv, assemblage_tsv, checkm2_tsv, especes_tsv)
 }
