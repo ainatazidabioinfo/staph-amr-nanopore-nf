@@ -1,67 +1,133 @@
 isolat	antibiotique	classe	phenotype_predit	support_genetique
-SA67	cefoxitin	beta-lactam	No resistance	
-SA67	erythromycin	macrolide	No resistance	
-SA67	fusidic acid	steroid antibacterial	No resistance	
 SA67	gentamicin	aminoglycoside	No resistance	
-SA67	spiramycin	macrolide	No resistance	
-SA67	trimethoprim	folate pathway antagonist	No resistance	
-SA67	vancomycin	glycopeptide	No resistance	
+SA67	erythromycin	macrolide	No resistance	
+SA67	cefoxitin	beta-lactam	No resistance	
+SA67	fusidic acid	steroid antibacterial	No resistance	
+SA67	ciprofloxacin	quinolone	No resistance	
 SA67	chloramphenicol	amphenicol	No resistance	
 SA67	tetracycline	tetracycline	No resistance	
-SA67	tiamulin	pleuromutilin	No resistance	
-SA67	tobramycin	aminoglycoside	No resistance	
-SA67	amikacin	aminoglycoside	No resistance	
-SA67	quinupristin+dalfopristin	streptogramin a	No resistance	
-SA67	sulfamethoxazole	folate pathway antagonist	No resistance	
-SA67	telithromycin	macrolide	No resistance	
-SA67	clindamycin	lincosamide	No resistance	
-SA67	ciprofloxacin	quinolone	No resistance	
-SA67	linezolid	oxazolidinone	No resistance	
-SA67	penicillin	beta-lactam	No resistance	
 SA67	mupirocin	pseudomonic acid	No resistance	
 SA67	teicoplanin	glycopeptide	No resistance	
+SA67	trimethoprim	folate pathway antagonist	No resistance	
+SA67	telithromycin	macrolide	No resistance	
+SA67	clindamycin	lincosamide	No resistance	
+SA67	vancomycin	glycopeptide	No resistance	
+SA67	spiramycin	macrolide	No resistance	
+SA67	tiamulin	pleuromutilin	No resistance	
+SA67	linezolid	oxazolidinone	No resistance	
 SA67	fosfomycin	fosfomycin	No resistance	
-SA65	tobramycin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
-SA65	cefoxitin	beta-lactam	No resistance	
-SA65	ciprofloxacin	quinolone	No resistance	
-SA65	chloramphenicol	amphenicol	No resistance	
-SA65	trimethoprim	folate pathway antagonist	No resistance	
-SA65	erythromycin	macrolide	No resistance	
-SA65	penicillin	beta-lactam	No resistance	
-SA65	quinupristin+dalfopristin	streptogramin a	No resistance	
-SA65	telithromycin	macrolide	No resistance	
-SA65	linezolid	oxazolidinone	No resistance	
-SA65	tetracycline	tetracycline	No resistance	
-SA65	tiamulin	pleuromutilin	No resistance	
-SA65	mupirocin	pseudomonic acid	No resistance	
-SA65	teicoplanin	glycopeptide	No resistance	
-SA65	fusidic acid	steroid antibacterial	No resistance	
-SA65	gentamicin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
-SA65	clindamycin	lincosamide	No resistance	
-SA65	amikacin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
-SA65	fosfomycin	fosfomycin	No resistance	
-SA65	vancomycin	glycopeptide	No resistance	
-SA65	sulfamethoxazole	folate pathway antagonist	No resistance	
-SA65	spiramycin	macrolide	No resistance	
-SA66	ciprofloxacin	quinolone	No resistance	
-SA66	mupirocin	pseudomonic acid	No resistance	
-SA66	chloramphenicol	amphenicol	No resistance	
-SA66	penicillin	beta-lactam	No resistance	
-SA66	tiamulin	pleuromutilin	No resistance	
-SA66	cefoxitin	beta-lactam	No resistance	
-SA66	linezolid	oxazolidinone	No resistance	
-SA66	fusidic acid	steroid antibacterial	No resistance	
-SA66	erythromycin	macrolide	No resistance	
-SA66	quinupristin+dalfopristin	streptogramin a	No resistance	
-SA66	tobramycin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
-SA66	clindamycin	lincosamide	No resistance	
-SA66	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA67	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA67	penicillin	beta-lactam	No resistance	
+SA67	amikacin	aminoglycoside	No resistance	
+SA67	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA67	tobramycin	aminoglycoside	No resistance	
 SA66	teicoplanin	glycopeptide	No resistance	
-SA66	tetracycline	tetracycline	No resistance	
-SA66	fosfomycin	fosfomycin	No resistance	
-SA66	trimethoprim	folate pathway antagonist	No resistance	
-SA66	gentamicin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
-SA66	spiramycin	macrolide	No resistance	
-SA66	vancomycin	glycopeptide	No resistance	
-SA66	telithromycin	macrolide	No resistance	
+SA66	penicillin	beta-lactam	No resistance	
 SA66	amikacin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA66	fosfomycin	fosfomycin	No resistance	
+SA66	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA66	tiamulin	pleuromutilin	No resistance	
+SA66	fusidic acid	steroid antibacterial	No resistance	
+SA66	linezolid	oxazolidinone	No resistance	
+SA66	gentamicin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA66	tobramycin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA66	tetracycline	tetracycline	No resistance	
+SA66	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA66	telithromycin	macrolide	No resistance	
+SA66	erythromycin	macrolide	No resistance	
+SA66	vancomycin	glycopeptide	No resistance	
+SA66	clindamycin	lincosamide	No resistance	
+SA66	trimethoprim	folate pathway antagonist	No resistance	
+SA66	chloramphenicol	amphenicol	No resistance	
+SA66	cefoxitin	beta-lactam	No resistance	
+SA66	mupirocin	pseudomonic acid	No resistance	
+SA66	ciprofloxacin	quinolone	No resistance	
+SA66	spiramycin	macrolide	No resistance	
+SA65	clindamycin	lincosamide	No resistance	
+SA65	tobramycin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA65	vancomycin	glycopeptide	No resistance	
+SA65	mupirocin	pseudomonic acid	No resistance	
+SA65	telithromycin	macrolide	No resistance	
+SA65	teicoplanin	glycopeptide	No resistance	
+SA65	penicillin	beta-lactam	No resistance	
+SA65	tiamulin	pleuromutilin	No resistance	
+SA65	amikacin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA65	cefoxitin	beta-lactam	No resistance	
+SA65	trimethoprim	folate pathway antagonist	No resistance	
+SA65	spiramycin	macrolide	No resistance	
+SA65	chloramphenicol	amphenicol	No resistance	
+SA65	fusidic acid	steroid antibacterial	No resistance	
+SA65	ciprofloxacin	quinolone	No resistance	
+SA65	linezolid	oxazolidinone	No resistance	
+SA65	erythromycin	macrolide	No resistance	
+SA65	gentamicin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA65	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA65	fosfomycin	fosfomycin	No resistance	
+SA65	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA65	tetracycline	tetracycline	No resistance	
+SA77	clindamycin	lincosamide	Resistant	vga(E) (vga(E)_FR772051), erm(A) (erm(A)_X03216)
+SA77	amikacin	aminoglycoside	No resistance	
+SA77	chloramphenicol	amphenicol	No resistance	
+SA77	tiamulin	pleuromutilin	Resistant	vga(E) (vga(E)_FR772051)
+SA77	tobramycin	aminoglycoside	No resistance	
+SA77	gentamicin	aminoglycoside	No resistance	
+SA77	tetracycline	tetracycline	Resistant	tet(M) (tet(M)_AM990992), tet(K) (tet(K)_U38656)
+SA77	penicillin	beta-lactam	Resistant	blaZ (blaZ_JBTH01000015)
+SA77	linezolid	oxazolidinone	No resistance	
+SA77	vancomycin	glycopeptide	No resistance	
+SA77	cefoxitin	beta-lactam	Resistant	mecA (mecA_NC_007168)
+SA77	telithromycin	macrolide	No resistance	
+SA77	trimethoprim	folate pathway antagonist	Resistant	dfrG (dfrG_AB205645)
+SA77	mupirocin	pseudomonic acid	No resistance	
+SA77	ciprofloxacin	quinolone	No resistance	
+SA77	fusidic acid	steroid antibacterial	No resistance	
+SA77	teicoplanin	glycopeptide	No resistance	
+SA77	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA77	spiramycin	macrolide	No resistance	
+SA77	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA77	fosfomycin	fosfomycin	No resistance	
+SA77	erythromycin	macrolide	Resistant	erm(A) (erm(A)_X03216)
+SA72	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA72	erythromycin	macrolide	No resistance	
+SA72	fusidic acid	steroid antibacterial	No resistance	
+SA72	mupirocin	pseudomonic acid	No resistance	
+SA72	telithromycin	macrolide	No resistance	
+SA72	spiramycin	macrolide	No resistance	
+SA72	penicillin	beta-lactam	Resistant	blaZ (blaZ_MAJJ01000071), blaZ (blaZ_FKPS01000007), blaZ (blaZ_NZ_JVAT01000021), blaZ (blaZ_NZ_JUUA01000057), blaZ (blaZ_NZ_JVLY01000044), blaZ (blaZ_NZ_JVRB01000003), blaZ (blaZ_JIFD01000012), blaZ (blaZ_JIFU01000008)
+SA72	cefoxitin	beta-lactam	Resistant	mecA (mecA_NC_007168)
+SA72	linezolid	oxazolidinone	No resistance	
+SA72	teicoplanin	glycopeptide	No resistance	
+SA72	tetracycline	tetracycline	Resistant	tet(M) (tet(M)_AM990992), tet(K) (tet(K)_U38656)
+SA72	amikacin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA72	fosfomycin	fosfomycin	No resistance	
+SA72	vancomycin	glycopeptide	No resistance	
+SA72	gentamicin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA72	clindamycin	lincosamide	Resistant	vga(A)V (vga(A)V_AF186237)
+SA72	tiamulin	pleuromutilin	Resistant	vga(A)V (vga(A)V_AF186237)
+SA72	tobramycin	aminoglycoside	Resistant	aac(6')-aph(2'') (aac(6')-aph(2'')_M13771)
+SA72	trimethoprim	folate pathway antagonist	No resistance	
+SA72	chloramphenicol	amphenicol	No resistance	
+SA72	ciprofloxacin	quinolone	No resistance	
+SA72	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA73	cefoxitin	beta-lactam	Resistant	mecA (mecA_AB505630)
+SA73	erythromycin	macrolide	Resistant	erm(A) (erm(A)_X03216)
+SA73	tobramycin	aminoglycoside	Resistant	aadD (aadD_M19465)
+SA73	trimethoprim	folate pathway antagonist	Resistant	dfrK (dfrK_FN377602)
+SA73	chloramphenicol	amphenicol	No resistance	
+SA73	ciprofloxacin	quinolone	Resistant	grlA p.S80F (mutation ponctuelle)
+SA73	telithromycin	macrolide	No resistance	
+SA73	quinupristin+dalfopristin	streptogramin a	No resistance	
+SA73	penicillin	beta-lactam	Resistant	blaZ (blaZ_CP003979)
+SA73	vancomycin	glycopeptide	No resistance	
+SA73	spiramycin	macrolide	No resistance	
+SA73	amikacin	aminoglycoside	Resistant	aadD (aadD_M19465)
+SA73	clindamycin	lincosamide	Resistant	vga(C) (vga(C)_FN806792), erm(A) (erm(A)_X03216)
+SA73	fusidic acid	steroid antibacterial	No resistance	
+SA73	gentamicin	aminoglycoside	No resistance	
+SA73	sulfamethoxazole	folate pathway antagonist	No resistance	
+SA73	linezolid	oxazolidinone	No resistance	
+SA73	tiamulin	pleuromutilin	Resistant	vga(C) (vga(C)_FN806792)
+SA73	teicoplanin	glycopeptide	No resistance	
+SA73	mupirocin	pseudomonic acid	No resistance	
+SA73	tetracycline	tetracycline	Resistant	tet(L) (tet(L)_M29725), tet(M) (tet(M)_AM990992)
+SA73	fosfomycin	fosfomycin	No resistance	

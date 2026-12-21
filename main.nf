@@ -222,11 +222,26 @@ process RESFINDER {
         -l ${params.min_cov} -t ${params.min_id} \\
         -db_res /resfinder_db -db_point /pointfinder_db
     SP=\$(echo "${params.resfinder_species}" | tr ' ' '_')
-    awk -v s=${sample} -F'\\t' \\
-      '/^#/ { next }
-       NF < 3 { next }
-       { printf "%s\\t%s\\t%s\\t%s\\t%s\\n", s, \$1, \$2, \$3, \$5 }' \\
-      ${sample}_resfinder/pheno_table_\${SP}.txt > ${sample}.resfinder.tsv
+    [ -f ${sample}_resfinder/PointFinder_results.txt ] || : > ${sample}_resfinder/PointFinder_results.txt
+    awk -v s=${sample} -F'\\t' '
+      FILENAME ~ /PointFinder_results/ {
+        if (\$1 == "Mutation") next
+        n = split(\$4, atbs, ",")
+        for (i = 1; i <= n; i++) {
+          a = tolower(atbs[i]); gsub(/^ +| +\$/, "", a)
+          if (a in mut) mut[a] = mut[a] ", " \$1
+        else mut[a] = \$1
+        }
+        next
+      }
+      /^#/ { next }
+      \$3 != "Resistant" && \$3 != "No resistance" { next }
+      {
+        appui = \$5
+        if (appui == "" && \$3 == "Resistant" && \$1 in mut) appui = mut[\$1] " (mutation ponctuelle)"
+        printf "%s\\t%s\\t%s\\t%s\\t%s\\n", s, \$1, \$2, \$3, appui
+      }
+    ' ${sample}_resfinder/PointFinder_results.txt ${sample}_resfinder/pheno_table_\${SP}.txt > ${sample}.resfinder.tsv
     """
 }
 
