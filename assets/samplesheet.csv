@@ -1,5 +1,3 @@
 sample,fastq
-SA62,data/SRR32250919.fastq.gz
-SA67,data/SRR32250915.fastq.gz
-SA65,data/SRR32250917.fastq.gz
-SA66,data/SRR32250916.fastq.gz
+SA72,data/SRR32250909.fastq.gz
+SA73,data/SRR32250908.fastq.gz
