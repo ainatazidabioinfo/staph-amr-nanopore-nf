@@ -4,3 +4,11 @@ work/
 .nextflow/
 .nextflow.log*
 ref/
+db/
+
+# Les tableaux de resultats sont versionnes (quelques Ko)
+!results/
+!results/*.tsv
+results/*/
+!results/medaka/
+!results/medaka/*.fasta
